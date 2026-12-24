@@ -195,6 +195,16 @@ async function selftestUpdate({ app, paths }) {
   try { await upd.download(r); } catch (e) { say(`download failed: ${e.message}`); return app.exit(3); }
   try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
   say('install started; closing');
+  if (process.env.IMAGESEEK_DEBUG_UPDATE) { // CI diagnosis: did the swap script start?
+    await new Promise((r) => setTimeout(r, 6000));
+    const lf = path.join(upd.work, 'update.log');
+    say(`update check: update.log ${fs.existsSync(lf) ? 'exists: ' + fs.readFileSync(lf, 'utf8').replace(/\s+/g, ' ').slice(0, 300) : 'MISSING'}`);
+    try {
+      const t = require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.ProcessName -match "powershell|Image|ImageSeek" } | ForEach-Object { "$($_.Id) $($_.ProcessName)" }'], { encoding: 'utf8' });
+      say(`update check: processes ${String(t.stdout).replace(/\s+/g, ' ')} ${String(t.stderr).slice(0, 100)}`);
+    } catch (e) { say(`update check: ${e.message}`); }
+    say(`update check: work has ${fs.readdirSync(upd.work).join(', ')}`);
+  }
   return app.exit(0);
 }
 
