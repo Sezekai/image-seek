@@ -1,0 +1,26 @@
+name: debug-swap
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP "swap"
+          New-Item -ItemType Directory -Force -Path "$t\T\App", "$t\T\.update\App" | Out-Null
+          Set-Content "$t\T\App\app-info.json" '{"version":"0.0.1"}'
+          Set-Content "$t\T\.update\App\app-info.json" '{"version":"1.5.0"}'
+          Set-Content "$t\T\.update\App\ImageSeek.exe" 'x'
+          Copy-Item tools\updates\apply-update.ps1 "$t\T\.update\apply-update.ps1"
+          foreach ($case in @("withStartArgs", "withoutStartArgs")) {
+            Write-Host "=== $case"
+            Remove-Item "$t\T\.update\update.log", "$t\T\.update\result.json" -ErrorAction SilentlyContinue
+            $a = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',"$t\T\.update\apply-update.ps1",'-Target',"$t\T\App",'-Staged',"$t\T\.update\App",'-WaitPid','999999','-Result',"$t\T\.update\result.json",'-ProcessNames','Image Seek','-Start','ImageSeek.exe')
+            if ($case -eq "withStartArgs") { $a += @('-StartArgs','--selftest-update-done') }
+            $p = Start-Process powershell.exe -ArgumentList $a -PassThru -Wait -RedirectStandardError "$t\err.txt" -RedirectStandardOutput "$t\out.txt"
+            "exit $($p.ExitCode)"
+            "stderr: " + (Get-Content "$t\err.txt" -Raw)
+            "stdout: " + (Get-Content "$t\out.txt" -Raw)
+            "log: " + (Get-Content "$t\T\.update\update.log" -Raw -ErrorAction SilentlyContinue)
+          }
