@@ -53,6 +53,6 @@
       "artifactName": "ImageSeek.exe",
       "unpackDirName": false
     },
-    "compression": "normal"
+    "compression": "store"
   }
 }
