@@ -56,6 +56,12 @@ jobs:
           IMAGESEEK_DEBUG_UPDATE: '1'
         run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"
 
+      - name: Show the app's own log from the --quit test (debug)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\update-test\data-quit" -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "=== " + $_.FullName; Get-Content $_.FullName -Tail 70 | ForEach-Object { "LOGQ " + $_ } }
+
       # Builds are published as a GitHub Release (releases don't use the Actions storage quota).
       - name: Publish release
         uses: softprops/action-gh-release@v2
