@@ -57,6 +57,13 @@ jobs:
           $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip"))
           $z.Entries | Select-Object -First 12 | ForEach-Object { $_.FullName }
           $z.Dispose()
+      - name: Try unzipping with Windows PowerShell 5.1 (debug)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $o = "$env:RUNNER_TEMP\dbg-unzip"
+          powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$((Resolve-Path ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip).Path)' -DestinationPath '$o' -Force; 'exit ' + $LASTEXITCODE; $Error | ForEach-Object { 'ERR ' + $_ }"
+          Get-ChildItem $o -Recurse | Select-Object -First 12 | ForEach-Object { $_.FullName }
       - name: Test updating from inside the app, and --quit
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"
