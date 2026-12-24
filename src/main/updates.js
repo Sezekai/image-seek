@@ -199,7 +199,9 @@ async function selftestUpdate({ app, paths }) {
       const q = (x) => x.replace(/'/g, "''");
       const r2 = spawnSync(upd.powershell, ['-NoProfile', '-NonInteractive', '-Command',
         `Expand-Archive -LiteralPath '${q(zip)}' -DestinationPath '${q(out)}' -Force; "ok=$?"; $Error | % { "ERR $_" }; "PSModulePath=$env:PSModulePath"`], { windowsHide: true });
-      say(`update folder: retry status ${r2.status} stdout ${String(r2.stdout).replace(/\s+/g, ' ').slice(0, 600)} stderr ${String(r2.stderr).replace(/\s+/g, ' ').slice(0, 300)}`);
+      say(`update folder: retry status ${r2.status}`);
+      const chunks = (String(r2.stdout) + ' || ' + String(r2.stderr)).replace(/\s+/g, ' ').match(/.{1,110}/g) || [];
+      chunks.slice(0, 14).forEach((c, i) => say(`update folder: out${i}: ${c}`));
       say(`update folder: retry result exists ${fs.existsSync(out) ? fs.readdirSync(out).join(',') : 'no'}; zip ${zip} ${fs.existsSync(zip) ? fs.statSync(zip).size : 'missing'}`);
     } catch (e3) { say(`update folder: retry failed ${e3.message}`); }
     return app.exit(3);
