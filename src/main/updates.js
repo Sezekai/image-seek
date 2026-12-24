@@ -6,14 +6,15 @@
 const fs = require('fs');
 const path = require('path');
 
-// The kit starts the swap script with spawn(..., { detached: true }). Where that gives the script no console
-// (the Windows CI runner, so possibly other setups) powershell.exe dies before its first line and nothing is
-// swapped. A plain hidden child is not killed when this program exits, so the script is started that way: the
-// kit's module is loaded through a spawn that drops 'detached' for powershell only, then put back.
+// The kit starts the swap script with spawn('powershell.exe', ..., { detached: true }). Started that way
+// directly, powershell.exe exits at once with code 0 without running the script (seen on the Windows CI runner),
+// and a plain child would be killed with this program (Node ties non-detached children to a job object), so
+// nothing is ever swapped. Through cmd.exe, which gets the console, the script runs and outlives this program.
+// The kit's module is loaded through a spawn that does this for powershell only, then the real one is put back.
 const cp = require('child_process');
 const realSpawn = cp.spawn;
 cp.spawn = function (cmd, args, opts) {
-  if (process.platform === 'win32' && /powershell/i.test(String(cmd)) && opts && opts.detached) opts = { ...opts, detached: false };
+  if (process.platform === 'win32' && /powershell/i.test(String(cmd)) && opts && opts.detached) return realSpawn.call(this, 'cmd.exe', ['/c', cmd, ...args], opts);
   return realSpawn.call(this, cmd, args, opts);
 };
 const { AppUpdater, newer } = require('./app-updater');
