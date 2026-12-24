@@ -1,30 +1,11 @@
 'use strict';
-// Image Seek's side of in-app updates (app-standards "updates kit 1", updates/UPDATES.md).
+// Image Seek's side of in-app updates (app-standards "updates kit 1.2", updates/UPDATES.md).
 // The download / check / swap machinery is the kit's app-updater.js, copied unchanged. This file is the
 // app's own part: when to check, what the screens are told, installing when the app quits, the start-up
 // report and tidy-up, and the two hooks the CI update test needs.
 const fs = require('fs');
 const path = require('path');
-
-// The kit starts the swap script with spawn('powershell.exe', ..., { detached: true }). Started that way
-// directly, powershell.exe exits at once with code 0 without running the script (seen on the Windows CI runner),
-// and a plain child would be killed with this program (Node ties non-detached children to a job object), so
-// nothing is ever swapped. Through cmd.exe, which gets the console, the script runs and outlives this program.
-// The kit's module is loaded through a spawn that does this for powershell only, then the real one is put back.
-const cp = require('child_process');
-const realSpawn = cp.spawn;
-cp.spawn = function (cmd, args, opts) {
-  if (process.platform === 'win32' && /powershell/i.test(String(cmd)) && opts && opts.detached) return realSpawn.call(this, 'cmd.exe', ['/c', cmd, ...args], opts);
-  return realSpawn.call(this, cmd, args, opts);
-};
 const { AppUpdater, newer } = require('./app-updater');
-cp.spawn = realSpawn;
-
-// The kit unzips and swaps with Windows PowerShell 5.1 (powershell.exe). If this app was started from a
-// PowerShell 7 session (the CI runner, a terminal, some launchers), PSModulePath lists PowerShell 7's modules,
-// and 5.1 then loads a newer Archive module that can't run on it: Expand-Archive "succeeds" and unpacks nothing.
-// Children should get Windows' own default, so drop the inherited one.
-delete process.env.PSModulePath;
 
 const APP_NAME = 'Image Seek';
 const REPO = 'Sezekai/image-seek';
@@ -206,7 +187,7 @@ async function selftestUpdate({ app, paths }) {
     if (!r.newer) throw new Error(`${r.version} is not newer than ${upd.cfg.current}`);
   } catch (e) { say(`check failed: ${e.message}`); return app.exit(2); }
   try { await upd.download(r); } catch (e) { say(`download failed: ${e.message}`); return app.exit(3); }
-  try { process.env.IMAGESEEK_SELFTEST_DONE = '1'; upd.install({ restart: true, processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
+  try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
   say('install started; closing');
   return app.exit(0);
 }

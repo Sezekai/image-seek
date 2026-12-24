@@ -1,4 +1,4 @@
-// app-updater.js: updates an Electron app from inside it (Windows). Kit 1, see updates/UPDATES.md.
+// app-updater.js: updates an Electron app from inside it (Windows). Kit 1.2, see updates/UPDATES.md.
 //
 // Copy this file into the app's main process unchanged; everything app-specific goes in the config.
 // No npm packages: downloads with Node's https, unzips with Windows' own PowerShell (Expand-Archive).
@@ -18,7 +18,7 @@ const path = require('path');
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
-const { spawn, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 
 function newer(a, b) {
   if (!a || b === 'dev') return false;
@@ -54,6 +54,7 @@ class AppUpdater {
     this.work = path.join(path.dirname(this.appFolder), '.update');
     this.powershell = process.env.APP_UPDATER_POWERSHELL || 'powershell.exe';
     this.readyVersion = null;
+    this.busy = false; // downloading, checking or unpacking
     this.progress = { received: 0, total: 0, started: 0, samples: [] };
     this.cancelled = false;
   }
@@ -90,7 +91,9 @@ class AppUpdater {
     const r = { version: String(j.tag_name || '').replace(/^[vV]/, ''), page: j.html_url || '', notes: String(j.body || '').trim(),
       asset: a ? a.name : '', url: a ? a.browser_download_url : '', size: a ? a.size || 0 : 0,
       sha256: digest.startsWith('sha256:') ? digest.slice(7).toLowerCase() : null };
-    r.newer = newer(r.version, this.cfg.current);
+    // Newer than this copy, and its Windows file is there to download.
+    r.newer = !!r.url && newer(r.version, this.cfg.current);
+    if (!r.url && newer(r.version, this.cfg.current)) this.cfg.log(`${this.cfg.appName} ${r.version} is out, but its Windows file isn't there yet.`);
     this.cfg.log(`Newest ${this.cfg.appName}: ${r.version} (this is ${this.cfg.current}).`);
     return r;
   }
@@ -103,6 +106,12 @@ class AppUpdater {
     if (why) throw new Error(why);
     if (!r.url) throw new Error(`Release ${r.version} has no Windows download.`);
     this.cancelled = false;
+    this.busy = true;
+    this.readyVersion = null;
+    try { await this._download(r, onProgress); } finally { this.busy = false; }
+  }
+
+  async _download(r, onProgress) {
     fs.rmSync(this.work, { recursive: true, force: true }); // the app's own working folder from an earlier try
     fs.mkdirSync(this.work, { recursive: true });
     const file = path.join(this.work, r.asset);
@@ -149,9 +158,16 @@ class AppUpdater {
   _unpack(zip, version) {
     const out = path.join(this.work, 'unzipped');
     // Windows' Expand-Archive refuses files that would land outside the folder.
+    // PSModulePath is left out: started from PowerShell 7 (a pwsh window, or CI), it points Windows
+    // PowerShell at PowerShell 7's Archive module, whose Expand-Archive fails ("Cannot find an overload
+    // for ExtractToDirectory") but still exits 0. 'Stop' makes any error a failure with its real message.
+    const env = {};
+    for (const [k, v] of Object.entries(process.env)) if (k.toLowerCase() !== 'psmodulepath') env[k] = v;
     const res = spawnSync(this.powershell, ['-NoProfile', '-NonInteractive', '-Command',
-      `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${out.replace(/'/g, "''")}' -Force`], { windowsHide: true });
-    if (res.status !== 0) throw new Error(`the download couldn't be unpacked: ${String(res.stderr || '').trim().slice(0, 300)}`);
+      `$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${out.replace(/'/g, "''")}' -Force`],
+      { windowsHide: true, env });
+    const err = String(res.stderr || '').trim();
+    if (res.status !== 0 || err) throw new Error(`the download couldn't be unpacked: ${(err || `PowerShell exited with ${res.status}`).slice(0, 300)}`);
     const found = [];
     const walk = (d, depth) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -185,21 +201,33 @@ class AppUpdater {
     if (processNames.length) args.push('-ProcessNames', processNames.join(','));
     if (restart) args.push('-Start', this.exeName);
     if (restart && restartArgs) args.push('-StartArgs', restartArgs);
-    // detached here is right for Node: on Windows it gives the child its own (hidden) console.
-    const child = spawn(this.powershell, args, { cwd: path.dirname(this.appFolder), detached: true, stdio: 'ignore', windowsHide: true });
-    child.unref();
+    // Node's detached: true starts PowerShell with no console at all, and then it silently does nothing.
+    // Not detached, the child is killed with the app (libuv's job object). So a short PowerShell, started
+    // normally with a hidden console, launches the script with Start-Process: that gets its own hidden
+    // console and, outside the job, outlives the app. The arguments go in an environment variable so paths
+    // with spaces arrive whole. PSModulePath is left out (see _unpack).
+    const env = {};
+    for (const [k, v] of Object.entries(process.env)) if (k.toLowerCase() !== 'psmodulepath') env[k] = v;
+    env.APP_UPDATE_ARGS = args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ');
+    env.APP_UPDATE_CWD = path.dirname(this.appFolder);
+    const res = spawnSync(this.powershell, ['-NoProfile', '-NonInteractive', '-Command',
+      `$ErrorActionPreference = 'Stop'; Start-Process -FilePath '${this.powershell.replace(/'/g, "''")}' -WindowStyle Hidden -WorkingDirectory $env:APP_UPDATE_CWD -ArgumentList $env:APP_UPDATE_ARGS`],
+      { windowsHide: true, env, timeout: 30000 });
+    const err = String(res.stderr || '').trim();
+    if (res.status !== 0 || err) throw new Error(`The update couldn't be started: ${(err || (res.error && res.error.message) || `PowerShell exited with ${res.status}`).slice(0, 300)}`);
     this.cfg.log(`Installing ${this.cfg.appName} ${this.readyVersion}: closing now${restart ? ' and opening again' : ''}.`);
   }
 
   /** About a minute after start-up: tidies App.old / App.failed and .update (keeping update.log), and returns
-   *  {ok, message} for the last update started from here, or null. */
+   *  {ok, message} for the last update started from here, or null. Leaves .update alone while an update is
+   *  downloading or waiting to be installed: it's tidied next time instead. */
   finishOnStart() {
     try {
       const parent = path.dirname(this.appFolder), app = path.basename(this.appFolder);
       for (const n of fs.readdirSync(parent)) {
         if (n === `${app}.failed` || n === `${app}.old` || n.startsWith(`${app}.old-`)) fs.rmSync(path.join(parent, n), { recursive: true, force: true });
       }
-      if (!fs.existsSync(this.work)) return null;
+      if (this.busy || this.readyVersion || !fs.existsSync(this.work)) return null;
       let out = null;
       const res = path.join(this.work, 'result.json');
       if (fs.existsSync(res)) {
