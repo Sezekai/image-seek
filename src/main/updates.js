@@ -192,6 +192,16 @@ async function selftestUpdate({ app, paths }) {
       const walk = (d, ind) => { for (const x of fs.readdirSync(d, { withFileTypes: true }).slice(0, 40)) { say(`update folder: ${ind}${x.name}${x.isDirectory() ? "/" : ""}`); if (x.isDirectory() && ind.length < 10) walk(path.join(d, x.name), ind + '  '); } };
       say(`work folder ${upd.work}:`); walk(upd.work, '  ');
     } catch (e2) { say(`(couldn't list it: ${e2.message})`); }
+    try { // run the same unzip again, this time keeping what PowerShell says
+      const { spawnSync } = require('child_process');
+      const zip = path.join(upd.work, fs.readdirSync(upd.work).find((n) => n.endsWith('.zip')) || 'none.zip');
+      const out = path.join(upd.work, 'dbg');
+      const q = (x) => x.replace(/'/g, "''");
+      const r2 = spawnSync(upd.powershell, ['-NoProfile', '-NonInteractive', '-Command',
+        `Expand-Archive -LiteralPath '${q(zip)}' -DestinationPath '${q(out)}' -Force; "ok=$?"; $Error | % { "ERR $_" }; "PSModulePath=$env:PSModulePath"`], { windowsHide: true });
+      say(`update folder: retry status ${r2.status} stdout ${String(r2.stdout).replace(/\s+/g, ' ').slice(0, 600)} stderr ${String(r2.stderr).replace(/\s+/g, ' ').slice(0, 300)}`);
+      say(`update folder: retry result exists ${fs.existsSync(out) ? fs.readdirSync(out).join(',') : 'no'}; zip ${zip} ${fs.existsSync(zip) ? fs.statSync(zip).size : 'missing'}`);
+    } catch (e3) { say(`update folder: retry failed ${e3.message}`); }
     return app.exit(3);
   }
   try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
