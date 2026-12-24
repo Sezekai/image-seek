@@ -50,6 +50,13 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $pkg "app-info.json"), ($info | ConvertTo-Json))
           Compress-Archive -Path "package\ImageSeek" -DestinationPath "ImageSeek-v$v-windows.zip"
 
+      - name: Show what is in the zip
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip"))
+          $z.Entries | Select-Object -First 12 | ForEach-Object { $_.FullName }
+          $z.Dispose()
       - name: Test updating from inside the app, and --quit
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"

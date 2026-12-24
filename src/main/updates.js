@@ -186,7 +186,14 @@ async function selftestUpdate({ app, paths }) {
     r = await upd.check();
     if (!r.newer) throw new Error(`${r.version} is not newer than ${upd.cfg.current}`);
   } catch (e) { say(`check failed: ${e.message}`); return app.exit(2); }
-  try { await upd.download(r); } catch (e) { say(`download failed: ${e.message}`); return app.exit(3); }
+  try { await upd.download(r); } catch (e) {
+    say(`download failed: ${e.message}`);
+    try { // what did the unzip leave behind? (helps CI failures)
+      const walk = (d, ind) => { for (const x of fs.readdirSync(d, { withFileTypes: true }).slice(0, 40)) { say(`${ind}${x.name}${x.isDirectory() ? '/' : ''}`); if (x.isDirectory() && ind.length < 10) walk(path.join(d, x.name), ind + '  '); } };
+      say(`work folder ${upd.work}:`); walk(upd.work, '  ');
+    } catch (e2) { say(`(couldn't list it: ${e2.message})`); }
+    return app.exit(3);
+  }
   try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
   say('install started; closing');
   return app.exit(0);
