@@ -1,7 +1,7 @@
 {
   "name": "image-seek",
   "productName": "Image Seek",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Identify images and find higher-resolution versions",
   "main": "src/main/main.js",
   "author": "Sezekai",
@@ -51,7 +51,7 @@
     },
     "portable": {
       "artifactName": "ImageSeek.exe",
-      "unpackDirName": "ImageSeek"
+      "unpackDirName": false
     },
     "compression": "normal"
   }

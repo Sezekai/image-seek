@@ -48,7 +48,8 @@ test('Firefox cookies (including rows only in the WAL file)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-'));
   fs.copyFileSync(path.join(FX, 'cookies.sqlite'), path.join(dir, 'cookies.sqlite'));
   fs.copyFileSync(path.join(FX, 'cookies.sqlite-wal'), path.join(dir, 'cookies.sqlite-wal'));
-  const list = await firefox.readCookies(dir);
+  // A fixed "now" (2026-11-06) so the fixture's expiry dates mean the same thing whenever this runs.
+  const list = await firefox.readCookies(dir, 1794000000);
   const names = list.map((c) => c.name).sort();
   assert.deepStrictEqual(names, ['PHPSESSID', 'auth_token'], 'expired + container cookies skipped, WAL row present');
   const x = list.find((c) => c.name === 'auth_token');

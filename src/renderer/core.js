@@ -177,17 +177,18 @@ export function progressBar() {
   const stats = h('span', { class: 'ell' });
   const el = h('div', { class: 'col', style: { gap: '3px', minWidth: '0' } }, bar, h('div', { class: 'dl-stats' }, pct, stats));
   // done / total in bytes (or items), started = ms timestamp
-  el.set = ({ done, total, started, unit = 'bytes', label = '' }) => {
+  // speed (bytes/s) and leftMs are used as given when the caller has better figures than the average so far.
+  el.set = ({ done, total, started, unit = 'bytes', label = '', speed = null, leftMs }) => {
     const frac = total > 0 ? Math.min(1, done / total) : 0;
     fill.style.width = (total > 0 ? frac * 100 : 0) + '%';
     bar.classList.toggle('unknown', !(total > 0));
     pct.textContent = total > 0 ? Math.round(frac * 100) + '%' : '';
     const el2 = started ? Date.now() - started : 0;
-    const left = total > 0 && done > 0 && started ? (el2 / done) * (total - done) : null;
+    const left = leftMs !== undefined ? leftMs : (total > 0 && done > 0 && started ? (el2 / done) * (total - done) : null);
     const amount = unit === 'bytes'
       ? `${fmtBytes(done)}${total > 0 ? ' of ' + fmtBytes(total) : ''}`
       : `${done}${total > 0 ? ' of ' + total : ''}`;
-    stats.textContent = [label, amount, started ? `${fmtDuration(el2)} elapsed` : null, left != null ? `${fmtDuration(left)} left` : null].filter(Boolean).join('  ·  ');
+    stats.textContent = [label, amount, speed > 0 ? `${fmtBytes(speed)}/s` : null, started ? `${fmtDuration(el2)} elapsed` : null, left != null ? `${fmtDuration(left)} left` : null].filter(Boolean).join('  ·  ');
   };
   return el;
 }

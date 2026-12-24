@@ -32,16 +32,37 @@ jobs:
       - name: Read version
         id: ver
         shell: bash
-        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The release is a zip holding ImageSeek\App\... (updates/UPDATES.md in app-standards): the program,
+      # app-info.json (what Tether and the updater read) and apply-update.ps1 (does the swap).
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $pkg = "package\ImageSeek\App"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item "dist\ImageSeek.exe" $pkg
+          Copy-Item "tools\updates\apply-update.ps1" $pkg
+          # Electron portable builds run from a temporary folder, so processNames says what to wait for.
+          $info = [ordered]@{ schema = 1; id = "image-seek"; name = "Image Seek"; version = $v; repo = "Sezekai/image-seek"; exe = "ImageSeek.exe";
+            quitArg = "--quit"; windowsAsset = "-windows.zip"; processNames = @("Image Seek") }
+          [IO.File]::WriteAllText((Join-Path $pkg "app-info.json"), ($info | ConvertTo-Json))
+          Compress-Archive -Path "package\ImageSeek" -DestinationPath "ImageSeek-v$v-windows.zip"
+
+      - name: Test updating from inside the app, and --quit
+        shell: pwsh
+        run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"
 
       # Builds are published as a GitHub Release (releases don't use the Actions storage quota).
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          name: Image Seek ${{ steps.ver.outputs.v }}
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Image Seek ${{ steps.ver.outputs.version }}
+          body_path: RELEASE_NOTES.md
           target_commitish: ${{ github.sha }}
-          files: dist/ImageSeek.exe
+          files: ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip
           fail_on_unmatched_files: true
 
       - name: Upload artifact (kept 1 day)
@@ -49,5 +70,5 @@ jobs:
         continue-on-error: true
         with:
           name: ImageSeek
-          path: dist/ImageSeek.exe
+          path: ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip
           retention-days: 1

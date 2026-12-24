@@ -30,6 +30,7 @@ function defaults(paths) {
     lastSortFlags: { nsfw: false, very: false },
     compareLayout: 'horizontal',
     firstRunDone: false,
+    lastVersion: '', // the last version that ran, for "Updated to X"
   };
 }
 

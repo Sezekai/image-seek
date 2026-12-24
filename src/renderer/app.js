@@ -6,6 +6,7 @@ import { DownloadsView } from './views/downloads.js';
 import { CompareView } from './views/compare.js';
 import { SortLogView, HistoryView } from './views/misc.js';
 import { SettingsView } from './views/settings.js';
+import { initUpdates, updateStatusParts } from './views/updates.js';
 
 const VIEWS = [
   { id: 'lookups', label: 'Lookups', icon: 'search', cls: LookupsView },
@@ -138,7 +139,7 @@ function renderStatus() {
   const el = document.getElementById('status');
   clear(el);
   const q = state.queue || {};
-  const parts = [];
+  const parts = [...updateStatusParts()];
   if (q.paused) parts.push(h('span', { class: 'chip warn' }, 'Lookups paused'));
   else if (q.current) parts.push(h('span', { class: 'pill' }, h('span', { class: 'dot looking' }), ` ${q.current.engine ? q.current.engine + ': ' : ''}${q.current.name}`));
   if (q.queued) parts.push(h('span', { class: 'chip' }, `${q.queued} queued`));
@@ -328,6 +329,8 @@ async function init() {
     if (p) { showView('lookups'); views.lookups.inst.addFolder(p); }
   });
 
+  on('update', renderStatus);
+  initUpdates().catch((e) => console.error('updates', e));
   renderStatus();
   emit('lib', []);
   updateBadges();
