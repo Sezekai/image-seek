@@ -1,4 +1,5 @@
 // Settings: folders, lookups, browser, Firefox import, resets.
+import { aboutCard } from './updates.js';
 import { api, state, h, icon, btn, seg, clear, toast, on, emit, confirmBox, modal, fmtTime, fmtBytes, ENGINE_LABEL } from '../core.js';
 
 export class SettingsView {
@@ -112,6 +113,9 @@ export class SettingsView {
     const bk = h('div', { class: 'card' }, h('h2', null, icon('save'), 'Library backups'));
     this.wrap.appendChild(bk);
     this.renderBackups(bk);
+
+    // ---------- about and updates
+    this.wrap.appendChild(aboutCard());
 
     // ---------- reset
     const reset = (what, label, text) => btn(label, { cls: 'danger', onclick: async () => {

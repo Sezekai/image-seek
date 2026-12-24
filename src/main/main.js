@@ -17,8 +17,20 @@ const firefox = require('./firefox');
 const { findCollectionSorterKey } = require('./keyimport');
 const { getImageInfo } = require('./imageinfo');
 const fo = require('./fileops');
+const updatesKit = require('./updates');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+// Command-line modes from the updates kit (app-standards updates/UPDATES.md):
+//   --quit                  ask the running copy to close properly; never opens a window
+//   --selftest-update       } only for the CI update test (tools/updates/test-update.ps1):
+//   --selftest-update-done  } no window, no single-instance lock
+const ARGS = process.argv.slice(1);
+const HOOK = ARGS.includes('--selftest-update') ? 'update' : ARGS.includes('--selftest-update-done') ? 'done' : null;
+if (!HOOK) {
+  // A second start hands its arguments to the running copy ('second-instance') and leaves.
+  if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+  // Got the lock, so nothing was running: there is nothing to close and no window to open.
+  if (ARGS.includes('--quit')) process.exit(0);
+}
 
 const paths = resolvePaths(app);
 // Keep Chromium's profile (cookies, cache, extensions state) in the Data folder, not AppData.
@@ -214,7 +226,15 @@ function createWindow() {
 }
 
 
-app.on('second-instance', () => {
+let updates = null;
+app.on('second-instance', (_e, argv) => {
+  if ((argv || []).includes('--quit')) {
+    // Same as closing the window: lookups stop the usual way, settings and the file list are saved.
+    if (updates) updates.cancelInstallOnQuit();
+    if (settings) log('Asked to quit (--quit) — closing.');
+    app.quit();
+    return;
+  }
   if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
 });
 
@@ -449,6 +469,8 @@ function setupIpc() {
 
 // ---------- startup ----------
 app.whenReady().then(async () => {
+  if (HOOK === 'update') return updatesKit.selftestUpdate({ app, paths });
+  if (HOOK === 'done') return updatesKit.selftestUpdateDone({ app, paths });
   // No window menu: its built-in accelerators (Ctrl+W closes the window, Ctrl+R reloads the
   // whole app) clashed with the browser's shortcuts.
   Menu.setApplicationMenu(null);
@@ -464,6 +486,7 @@ app.whenReady().then(async () => {
     prepImage, log, emit,
   });
   setupIpc();
+  updates = updatesKit.setupUpdates({ app, settings, handle, emit, log });
   createWindow();
   try { await browser.init(); } catch (e) { log('Browser setup problem: ' + e.message, 'error'); }
 

@@ -5,6 +5,7 @@
 //   <root>\Downloads\          (default, changeable in Settings)
 //   <root>\Sorted\             (default, changeable in Settings)
 // If the exe isn't inside a folder called "App", <root> is the exe's own folder.
+// Updates replace <root>\App as a whole (tools/updates/apply-update.ps1); nothing else is touched.
 const path = require('path');
 const fs = require('fs');
 
@@ -16,8 +17,9 @@ function exeDir(app) {
 
 function resolvePaths(app) {
   const dir = exeDir(app);
-  const root = path.basename(dir).toLowerCase() === 'app' ? path.dirname(dir) : dir;
-  const data = path.join(root, 'Data');
+  // IMAGESEEK_ROOT / IMAGESEEK_DATA are only for the CI update test (tools/updates/test-update.ps1).
+  const root = process.env.IMAGESEEK_ROOT || (path.basename(dir).toLowerCase() === 'app' ? path.dirname(dir) : dir);
+  const data = process.env.IMAGESEEK_DATA || path.join(root, 'Data');
   const p = {
     root,
     data,

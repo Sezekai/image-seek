@@ -2,3 +2,5 @@ node_modules/
 dist/
 dev-root/
 *.log
+package/
+ImageSeek-v*-windows.zip

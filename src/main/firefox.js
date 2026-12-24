@@ -131,13 +131,12 @@ function rows(db, sql, params) {
 }
 
 // ---------------- cookies ----------------
-async function readCookies(profilePath) {
+async function readCookies(profilePath, now = Date.now() / 1000) { // now: only the tests pass it
   const db = await openDb(path.join(profilePath, 'cookies.sqlite'));
   try {
     const cols = rows(db, 'PRAGMA table_info(moz_cookies)').map((r) => r.name);
     const hasSameSite = cols.includes('sameSite');
     const list = rows(db, `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, originAttributes${hasSameSite ? ', sameSite' : ''} FROM moz_cookies`);
-    const now = Date.now() / 1000;
     const out = [];
     for (const c of list) {
       if (c.originAttributes) continue; // containers / partitioned cookies stay in Firefox
