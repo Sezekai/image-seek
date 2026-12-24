@@ -13,14 +13,31 @@ jobs:
           Set-Content "$t\T\.update\App\app-info.json" '{"version":"1.5.0"}'
           Set-Content "$t\T\.update\App\ImageSeek.exe" 'x'
           Copy-Item tools\updates\apply-update.ps1 "$t\T\.update\apply-update.ps1"
-          foreach ($case in @("withStartArgs", "withoutStartArgs")) {
-            Write-Host "=== $case"
-            Remove-Item "$t\T\.update\update.log", "$t\T\.update\result.json" -ErrorAction SilentlyContinue
-            $a = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',"$t\T\.update\apply-update.ps1",'-Target',"$t\T\App",'-Staged',"$t\T\.update\App",'-WaitPid','999999','-Result',"$t\T\.update\result.json",'-ProcessNames','Image Seek','-Start','ImageSeek.exe')
-            if ($case -eq "withStartArgs") { $a += @('-StartArgs','--selftest-update-done') }
-            $p = Start-Process powershell.exe -ArgumentList $a -PassThru -Wait -RedirectStandardError "$t\err.txt" -RedirectStandardOutput "$t\out.txt"
-            "exit $($p.ExitCode)"
-            "stderr: " + (Get-Content "$t\err.txt" -Raw)
-            "stdout: " + (Get-Content "$t\out.txt" -Raw)
-            "log: " + (Get-Content "$t\T\.update\update.log" -Raw -ErrorAction SilentlyContinue)
+          @'
+          const { spawn } = require('child_process');
+          const fs = require('fs');
+          const t = process.argv[2];
+          for (const withArgs of [true, false]) {
+            try { fs.rmSync(t + '\\T\\.update\\update.log'); } catch {}
+            const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', t + '\\T\\.update\\apply-update.ps1',
+              '-Target', t + '\\T\\App', '-Staged', t + '\\T\\.update\\App', '-WaitPid', '999999', '-Result', t + '\\T\\.update\\result.json', '-ProcessNames', 'Image Seek', '-Start', 'ImageSeek.exe'];
+            if (withArgs) args.push('-StartArgs', '--selftest-update-done');
+            const c = spawn('powershell.exe', args, { cwd: t + '\\T', detached: true, stdio: 'ignore', windowsHide: true });
+            c.unref();
+            const until = Date.now() + 15000;
+            const wait = () => {
+              const lf = t + '\\T\\.update\\update.log';
+              if (fs.existsSync(lf) && /Failed|Done/.test(fs.readFileSync(lf, 'utf8')) || Date.now() > until) {
+                console.log('=== node spawn, StartArgs=' + withArgs);
+                console.log(fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8') : 'NO update.log');
+                return next();
+              }
+              setTimeout(wait, 500);
+            };
+            var next = () => {};
+            wait();
+            break;
           }
+          '@ | Set-Content "$t\spawn.js"
+          # run each case in turn
+          node "$t\spawn.js" $t
