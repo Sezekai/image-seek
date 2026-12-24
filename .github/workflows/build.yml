@@ -52,6 +52,8 @@ jobs:
 
       - name: Test updating from inside the app, and --quit
         shell: pwsh
+        env:
+          IMAGESEEK_DEBUG_UPDATE: '1'
         run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"
 
       # Builds are published as a GitHub Release (releases don't use the Actions storage quota).
