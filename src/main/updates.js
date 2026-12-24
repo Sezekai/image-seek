@@ -7,6 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const { AppUpdater, newer } = require('./app-updater');
 
+// The kit unzips and swaps with Windows PowerShell 5.1 (powershell.exe). If this app was started from a
+// PowerShell 7 session (the CI runner, a terminal, some launchers), PSModulePath lists PowerShell 7's modules,
+// and 5.1 then loads a newer Archive module that can't run on it: Expand-Archive "succeeds" and unpacks nothing.
+// Children should get Windows' own default, so drop the inherited one.
+delete process.env.PSModulePath;
+
 const APP_NAME = 'Image Seek';
 const REPO = 'Sezekai/image-seek';
 // The portable build's program runs from a temporary folder, not from App\, under this name
@@ -186,26 +192,7 @@ async function selftestUpdate({ app, paths }) {
     r = await upd.check();
     if (!r.newer) throw new Error(`${r.version} is not newer than ${upd.cfg.current}`);
   } catch (e) { say(`check failed: ${e.message}`); return app.exit(2); }
-  try { await upd.download(r); } catch (e) {
-    say(`download failed: ${e.message}`);
-    try { // what did the unzip leave behind? (helps CI failures)
-      const walk = (d, ind) => { for (const x of fs.readdirSync(d, { withFileTypes: true }).slice(0, 40)) { say(`update folder: ${ind}${x.name}${x.isDirectory() ? "/" : ""}`); if (x.isDirectory() && ind.length < 10) walk(path.join(d, x.name), ind + '  '); } };
-      say(`work folder ${upd.work}:`); walk(upd.work, '  ');
-    } catch (e2) { say(`(couldn't list it: ${e2.message})`); }
-    try { // run the same unzip again, this time keeping what PowerShell says
-      const { spawnSync } = require('child_process');
-      const zip = path.join(upd.work, fs.readdirSync(upd.work).find((n) => n.endsWith('.zip')) || 'none.zip');
-      const out = path.join(upd.work, 'dbg');
-      const q = (x) => x.replace(/'/g, "''");
-      const r2 = spawnSync(upd.powershell, ['-NoProfile', '-NonInteractive', '-Command',
-        `Expand-Archive -LiteralPath '${q(zip)}' -DestinationPath '${q(out)}' -Force; "ok=$?"; $Error | % { "ERR $_" }; "PSModulePath=$env:PSModulePath"`], { windowsHide: true });
-      say(`update folder: retry status ${r2.status}`);
-      const chunks = (String(r2.stdout) + ' || ' + String(r2.stderr)).replace(/\s+/g, ' ').match(/.{1,110}/g) || [];
-      chunks.slice(0, 14).forEach((c, i) => say(`update folder: out${i}: ${c}`));
-      say(`update folder: retry result exists ${fs.existsSync(out) ? fs.readdirSync(out).join(',') : 'no'}; zip ${zip} ${fs.existsSync(zip) ? fs.statSync(zip).size : 'missing'}`);
-    } catch (e3) { say(`update folder: retry failed ${e3.message}`); }
-    return app.exit(3);
-  }
+  try { await upd.download(r); } catch (e) { say(`download failed: ${e.message}`); return app.exit(3); }
   try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
   say('install started; closing');
   return app.exit(0);
