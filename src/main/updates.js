@@ -193,7 +193,7 @@ async function selftestUpdate({ app, paths }) {
     if (!r.newer) throw new Error(`${r.version} is not newer than ${upd.cfg.current}`);
   } catch (e) { say(`check failed: ${e.message}`); return app.exit(2); }
   try { await upd.download(r); } catch (e) { say(`download failed: ${e.message}`); return app.exit(3); }
-  try { upd.install({ restart: true, restartArgs: '--selftest-update-done', processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
+  try { process.env.IMAGESEEK_SELFTEST_DONE = '1'; upd.install({ restart: true, processNames: PROCESS_NAMES }); } catch (e) { say(`install failed: ${e.message}`); return app.exit(4); }
   say('install started; closing');
   if (process.env.IMAGESEEK_DEBUG_UPDATE) { // CI diagnosis: did the swap script start?
     await new Promise((r) => setTimeout(r, 6000));

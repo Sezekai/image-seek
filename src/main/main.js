@@ -24,7 +24,11 @@ const updatesKit = require('./updates');
 //   --selftest-update       } only for the CI update test (tools/updates/test-update.ps1):
 //   --selftest-update-done  } no window, no single-instance lock
 const ARGS = process.argv.slice(1);
-const HOOK = ARGS.includes('--selftest-update') ? 'update' : ARGS.includes('--selftest-update-done') ? 'done' : null;
+// The swap script can't be handed a value that starts with "-" (-StartArgs --selftest-update-done: PowerShell's
+// -File parameter binding stops the script before it starts), so the copy started after the update is told by
+// an environment variable the old copy sets, as well as by the argument the contract names.
+const HOOK = ARGS.includes('--selftest-update') ? 'update'
+  : (ARGS.includes('--selftest-update-done') || process.env.IMAGESEEK_SELFTEST_DONE === '1') ? 'done' : null;
 if (!HOOK) {
   // A second start hands its arguments to the running copy ('second-instance') and leaves.
   if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
