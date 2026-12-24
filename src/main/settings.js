@@ -31,6 +31,7 @@ function defaults(paths) {
     compareLayout: 'horizontal',
     firstRunDone: false,
     lastVersion: '', // the last version that ran, for "Updated to X"
+    updateNote: '', // set when "install when I quit" couldn't start; shown once at the next start
   };
 }
 

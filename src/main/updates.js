@@ -73,6 +73,8 @@ function setupUpdates({ app, settings, handle, emit, log }) {
       if (last && newer(current, last)) S.notices.push({ kind: 'updated', message: `Updated to ${current}` });
       if (last !== current) settings.set({ lastVersion: current });
     }
+    const note = settings.get().updateNote;
+    if (note) { S.notices.push({ kind: 'failed', message: note }); settings.set({ updateNote: '' }); }
     const res = path.join(upd.work, 'result.json');
     if (fs.existsSync(res)) {
       const j = JSON.parse(fs.readFileSync(res, 'utf8').replace(/^\uFEFF/, ''));
@@ -129,7 +131,10 @@ function setupUpdates({ app, settings, handle, emit, log }) {
   // stop the usual way; a half-done lookup is picked up again on the next start.
   app.on('will-quit', () => {
     if (S.installOnQuit && S.phase === 'ready' && !installing) {
-      try { launchInstall(false); } catch (_) { /* logged */ }
+      try { launchInstall(false); } catch (e) {
+        // The app is already closing, so it can't stay open to say so: leave a note for the next start.
+        try { settings.set({ updateNote: `The update to ${S.release ? S.release.version : 'the new version'} couldn't be installed when Image Seek closed: ${e.message} It's still version ${current}. Press Update to try again.` }); settings.store.flush(); } catch (_) { /* nothing more to do */ }
+      }
     }
   });
 
