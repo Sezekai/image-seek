@@ -61,9 +61,16 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $o = "$env:RUNNER_TEMP\dbg-unzip"
-          powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$((Resolve-Path ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip).Path)' -DestinationPath '$o' -Force; 'exit ' + $LASTEXITCODE; $Error | ForEach-Object { 'ERR ' + $_ }"
-          Get-ChildItem $o -Recurse | Select-Object -First 12 | ForEach-Object { $_.FullName }
+          $z = (Resolve-Path "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip").Path
+          $o = Join-Path $env:RUNNER_TEMP "dbg-unzip"
+          $s = Join-Path $env:RUNNER_TEMP "dbg.ps1"
+          Set-Content $s 'param($z, $o)'
+          Add-Content $s 'Expand-Archive -LiteralPath $z -DestinationPath $o -Force'
+          Add-Content $s '"ok=" + $?'
+          Add-Content $s '$Error | ForEach-Object { "ERR " + $_ }'
+          Add-Content $s '"PS " + $PSVersionTable.PSVersion'
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s $z $o
+          Get-ChildItem $o -Recurse | Select-Object -First 12 | ForEach-Object { "DBG " + $_.FullName }
       - name: Test updating from inside the app, and --quit
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\ImageSeek" -Zip "ImageSeek-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "ImageSeek.exe" -Prefix "IMAGESEEK"
