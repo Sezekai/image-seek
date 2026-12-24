@@ -5,7 +5,19 @@
 // report and tidy-up, and the two hooks the CI update test needs.
 const fs = require('fs');
 const path = require('path');
+
+// The kit starts the swap script with spawn(..., { detached: true }). Where that gives the script no console
+// (the Windows CI runner, so possibly other setups) powershell.exe dies before its first line and nothing is
+// swapped. A plain hidden child is not killed when this program exits, so the script is started that way: the
+// kit's module is loaded through a spawn that drops 'detached' for powershell only, then put back.
+const cp = require('child_process');
+const realSpawn = cp.spawn;
+cp.spawn = function (cmd, args, opts) {
+  if (process.platform === 'win32' && /powershell/i.test(String(cmd)) && opts && opts.detached) opts = { ...opts, detached: false };
+  return realSpawn.call(this, cmd, args, opts);
+};
 const { AppUpdater, newer } = require('./app-updater');
+cp.spawn = realSpawn;
 
 // The kit unzips and swaps with Windows PowerShell 5.1 (powershell.exe). If this app was started from a
 // PowerShell 7 session (the CI runner, a terminal, some launchers), PSModulePath lists PowerShell 7's modules,
