@@ -189,7 +189,7 @@ async function selftestUpdate({ app, paths }) {
   try { await upd.download(r); } catch (e) {
     say(`download failed: ${e.message}`);
     try { // what did the unzip leave behind? (helps CI failures)
-      const walk = (d, ind) => { for (const x of fs.readdirSync(d, { withFileTypes: true }).slice(0, 40)) { say(`${ind}${x.name}${x.isDirectory() ? '/' : ''}`); if (x.isDirectory() && ind.length < 10) walk(path.join(d, x.name), ind + '  '); } };
+      const walk = (d, ind) => { for (const x of fs.readdirSync(d, { withFileTypes: true }).slice(0, 40)) { say(`update folder: ${ind}${x.name}${x.isDirectory() ? "/" : ""}`); if (x.isDirectory() && ind.length < 10) walk(path.join(d, x.name), ind + '  '); } };
       say(`work folder ${upd.work}:`); walk(upd.work, '  ');
     } catch (e2) { say(`(couldn't list it: ${e2.message})`); }
     return app.exit(3);
